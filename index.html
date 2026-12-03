@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wiring up the eye</title>
+<style>
+  :root {
+    color-scheme: light;
+    --surface-0: #f6f6f4;
+    --surface-1: #ffffff;
+    --border: #e3e3e0;
+    --text-primary: #191919;
+    --text-secondary: #666666;
+    --grid: #ececea;
+    --accent: #257de0;
+    --accent-strong: #0e3d7e;
+    --series-1: #257de0;
+    --series-2: #f47230;
+    --good: #008a17;
+    --warn: #b06f00;
+    --act-lo: #ffffff;
+    --act-hi: #0e3d7e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) {
+      color-scheme: dark;
+      --surface-0: #111111;
+      --surface-1: #191919;
+      --border: #2c2c2c;
+      --text-primary: #efefef;
+      --text-secondary: #9c9c9c;
+      --grid: #2a2a2a;
+      --accent: #338ced;
+      --accent-strong: #cce3fd;
+      --series-1: #338ced;
+      --series-2: #e76624;
+      --good: #0aac23;
+      --warn: #d28e05;
+      --act-lo: #191919;
+      --act-hi: #9dc8f7;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--surface-0); color: var(--text-primary);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 20px 20px 40px; }
+  header h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  header p { margin: 0; color: var(--text-secondary); max-width: 860px; }
+
+  .controls {
+    display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center;
+    margin: 16px 0; padding: 10px 14px; background: var(--surface-1);
+    border: 1px solid var(--border); border-radius: 10px;
+  }
+  .controls label { display: inline-flex; align-items: center; gap: 6px; color: var(--text-secondary); }
+  button, select {
+    font: inherit; color: var(--text-primary); background: var(--surface-0);
+    border: 1px solid var(--border); border-radius: 7px; padding: 5px 11px; cursor: pointer;
+  }
+  button:hover, select:hover { border-color: var(--text-secondary); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; min-width: 84px; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; background: transparent; }
+  .seg button + button { border-left: 1px solid var(--border); }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+  input[type=range] { width: 110px; accent-color: var(--accent); }
+  input[type=checkbox] { accent-color: var(--accent); }
+  .sep { width: 1px; height: 24px; background: var(--border); }
+
+  .tiles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 14px; }
+  .tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; }
+  .tile .k { color: var(--text-secondary); font-size: 12px; }
+  .tile .v { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .tile .s { color: var(--text-secondary); font-size: 12px; min-height: 1.2em; }
+  .bar { height: 4px; border-radius: 2px; background: var(--grid); margin-top: 6px; overflow: hidden; }
+  .bar > div { height: 100%; background: var(--accent); width: 0; border-radius: 2px; }
+  .status { display: inline-flex; align-items: center; gap: 5px; }
+  .status .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+  .grid { display: grid; grid-template-columns: 1fr 1.25fr 1fr; gap: 12px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr 1.3fr; gap: 12px; margin-top: 12px; }
+  .panel { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; min-width: 0; }
+  .panel h2 { font-size: 14px; margin: 0; }
+  .panel .sub { color: var(--text-secondary); font-size: 12px; margin: 2px 0 10px; min-height: 2.4em; }
+  canvas.px { width: 100%; aspect-ratio: 1; image-rendering: pixelated; border-radius: 6px; display: block; background: var(--surface-0); }
+  canvas.wires { width: 100%; aspect-ratio: 1; display: block; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .pair .cap { font-size: 12px; color: var(--text-secondary); margin-top: 4px; text-align: center; }
+
+  .chart { position: relative; }
+  .chart svg { width: 100%; height: 150px; display: block; overflow: visible; }
+  .chart .axis text { fill: var(--text-secondary); font-size: 10px; }
+  .chart .gridline { stroke: var(--grid); stroke-width: 1; }
+  .tip {
+    position: absolute; pointer-events: none; background: var(--surface-1); color: var(--text-primary);
+    border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; font-size: 12px;
+    box-shadow: 0 2px 8px rgba(0,0,0,.12); white-space: nowrap; display: none; font-variant-numeric: tabular-nums;
+  }
+  .charts { display: grid; grid-template-rows: auto auto; gap: 6px; }
+
+  .how { margin-top: 14px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .how div { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; font-size: 13px; color: var(--text-secondary); }
+  .how b { color: var(--text-primary); display: block; margin-bottom: 2px; }
+  @media (max-width: 960px) {
+    .grid, .grid2, .how { grid-template-columns: 1fr; }
+    .tiles { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Wiring up the eye</h1>
+    <p>A retina is connected to a visual cortex by scrambled wires. Before the eye can see, spontaneous <em>retinal waves</em> sweep across it.
+       Cortical cells whose inputs keep firing together swap wires until neighbours in the eye become neighbours in the brain.
+       Watch the test image become readable as the map sorts itself out.</p>
+  </header>
+
+  <div class="controls" role="toolbar" aria-label="Simulation controls">
+    <button id="play" class="primary">▶ Play</button>
+    <button id="step" title="Advance one tick">Step</button>
+    <button id="reset" title="Scramble all wires and restart development">↺ Rescramble</button>
+    <span class="sep"></span>
+    <label>Retinal activity
+      <span class="seg" id="mode">
+        <button data-mode="waves" aria-pressed="true">Waves</button>
+        <button data-mode="noise" aria-pressed="false">Random noise</button>
+        <button data-mode="off" aria-pressed="false">Silent</button>
+      </span>
+    </label>
+    <label title="A weak chemical gradient (like ephrins) that tells each wire roughly where to go. It mainly fixes orientation; the waves do the fine work.">
+      <input type="checkbox" id="cue" checked> Molecular gradient cue</label>
+    <label><input type="checkbox" id="plastic" checked> Plasticity</label>
+    <span class="sep"></span>
+    <label>Speed <input type="range" id="speed" min="1" max="40" value="12"></label>
+    <label>Grid <select id="size"><option>24</option><option selected>32</option><option>40</option></select></label>
+    <label>Test image <select id="image">
+      <option value="R">Letter R</option><option value="face">Face</option><option value="eye">Eye</option>
+      <option value="stripes">Stripes</option><option value="upload">Upload…</option></select></label>
+    <input type="file" id="file" accept="image/*" hidden>
+  </div>
+
+  <div class="tiles">
+    <div class="tile"><div class="k">Retinal waves sent</div><div class="v" id="t-waves">0</div><div class="s" id="t-ticks">tick 0</div></div>
+    <div class="tile"><div class="k">Critical period</div><div class="v" id="t-stage">0%</div><div class="bar"><div id="t-stagebar"></div></div><div class="s" id="t-stagetxt"></div></div>
+    <div class="tile"><div class="k">Map error (avg. displacement)</div><div class="v" id="t-err">–</div><div class="s">cells; random ≈ N/2, perfect = 0</div></div>
+    <div class="tile"><div class="k">Neighbours wired as neighbours</div><div class="v" id="t-nbr">–</div><div class="s">adjacent cortex pairs fed by adjacent retina cells</div></div>
+    <div class="tile"><div class="k">Map orientation</div><div class="v" style="font-size:18px;padding:4px 0 3px" id="t-orient">–</div><div class="s" id="t-swaps">0 swaps</div></div>
+  </div>
+
+  <div class="grid">
+    <div class="panel">
+      <h2>Retina</h2>
+      <div class="sub">Spontaneous activity of retinal ganglion cells: expanding waves, before any light reaches the eye.</div>
+      <canvas class="px" id="c-retina"></canvas>
+    </div>
+    <div class="panel">
+      <h2>Optic nerve</h2>
+      <div class="sub">A sample of the wires, coloured by where they start in the retina. They begin as spaghetti and end up running parallel.</div>
+      <canvas class="wires" id="c-wires"></canvas>
+    </div>
+    <div class="panel">
+      <h2>Visual cortex</h2>
+      <div class="sub">The same activity as the cortex receives it, through the current wiring.</div>
+      <canvas class="px" id="c-cortex"></canvas>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <div class="panel">
+      <h2>Retinotopic map</h2>
+      <div class="sub">Each cortex cell painted with the colour of the retinal position that feeds it. Confetti means scrambled; a smooth gradient means ordered.</div>
+      <div class="pair">
+        <div><canvas class="px" id="c-key"></canvas><div class="cap">retina (colour key)</div></div>
+        <div><canvas class="px" id="c-map"></canvas><div class="cap">cortex</div></div>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Test image</h2>
+      <div class="sub">A real image shown to the retina (no learning from it) and what the cortex receives through the current wiring.</div>
+      <div class="pair">
+        <div><canvas class="px" id="c-img"></canvas><div class="cap">on the retina</div></div>
+        <div><canvas class="px" id="c-imgout"></canvas><div class="cap">in the cortex</div></div>
+      </div>
+    </div>
+    <div class="panel charts">
+      <div>
+        <h2>Map error over development</h2>
+        <div class="chart" id="ch-err"></div>
+      </div>
+      <div>
+        <h2>Neighbours wired as neighbours</h2>
+        <div class="chart" id="ch-nbr"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="how">
+    <div><b>1 · Scrambled start</b>Each cortex cell gets its input from one randomly chosen retina cell, so any image arrives as noise.</div>
+    <div><b>2 · Waves</b>Waves of activity sweep across the retina. Neighbouring retina cells fire at nearly the same time; distant ones rarely do.</div>
+    <div><b>3 · Fire together, wire together</b>Each cortex cell tracks how strongly its input correlates with its neighbours' inputs. Two cells swap wires when the swap makes both fit their neighbourhoods better.</div>
+    <div><b>4 · Critical period</b>Early on, cells compare over a wide neighbourhood and swap freely (coarse order). Later both shrink (fine order). Try <i>Random noise</i>: same amount of activity but no correlations, so nothing gets wired. Turn off the gradient cue and the map may come out mirrored or twisted.</div>
+  </div>
+</div>
+
+<script src="sim.js"></script>
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const hex = h => { h = h.replace('#', ''); return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)); };
+
+  let sim, N, playing = false, history = [];
+  let colors = {};
+  function readColors() {
+    colors = { lo: hex(css('--act-lo')), hi: hex(css('--act-hi')), s1: css('--series-1'),
+      grid: css('--grid'), text2: css('--text-secondary'), surface: css('--surface-1'), border: css('--border') };
+  }
+  readColors();
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { readColors(); render(true); });
+
+  // --- positional colour code: bilinear blend of four corner colours ---
+  const corners = [hex('#257de0'), hex('#f47230'), hex('#00b894'), hex('#6a4ce2')]; // TL, TR, BL, BR
+  let posCol;
+  function buildPosCol() {
+    posCol = new Uint8ClampedArray(N * N * 3);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const fx = x / (N - 1), fy = y / (N - 1);
+      for (let c = 0; c < 3; c++) {
+        const top = corners[0][c] * (1 - fx) + corners[1][c] * fx;
+        const bot = corners[2][c] * (1 - fx) + corners[3][c] * fx;
+        posCol[(y * N + x) * 3 + c] = top * (1 - fy) + bot * fy;
+      }
+    }
+  }
+
+  // --- pixel canvases ---
+  const px = {};
+  function setupPx(id) {
+    const c = $(id); c.width = N; c.height = N;
+    const ctx = c.getContext('2d');
+    px[id] = { c, ctx, img: ctx.createImageData(N, N) };
+  }
+  function paint(id, fn) {
+    const p = px[id], d = p.img.data;
+    for (let i = 0; i < N * N; i++) {
+      const [r, g, b] = fn(i);
+      d[i * 4] = r; d[i * 4 + 1] = g; d[i * 4 + 2] = b; d[i * 4 + 3] = 255;
+    }
+    p.ctx.putImageData(p.img, 0, 0);
+  }
+  const ramp = v => {
+    v = Math.max(0, Math.min(1, v));
+    return [0, 1, 2].map(c => colors.lo[c] + (colors.hi[c] - colors.lo[c]) * v);
+  };
+
+  // --- test images ---
+  let testImg = new Float32Array(1), uploaded = null;
+  function makeImage(kind) {
+    const c = document.createElement('canvas'); c.width = N; c.height = N;
+    const g = c.getContext('2d');
+    g.fillStyle = '#000'; g.fillRect(0, 0, N, N);
+    g.fillStyle = '#fff'; g.strokeStyle = '#fff';
+    if (kind === 'R') {
+      g.font = `bold ${Math.round(N * 0.95)}px system-ui, sans-serif`;
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText('R', N / 2, N * 0.55);
+    } else if (kind === 'face') {
+      g.lineWidth = Math.max(1.5, N / 16);
+      g.beginPath(); g.arc(N / 2, N / 2, N * 0.42, 0, 7); g.stroke();
+      g.beginPath(); g.arc(N * 0.35, N * 0.38, N * 0.07, 0, 7); g.fill();
+      g.beginPath(); g.arc(N * 0.65, N * 0.38, N * 0.07, 0, 7); g.fill();
+      g.beginPath(); g.arc(N / 2, N * 0.52, N * 0.22, 0.15 * Math.PI, 0.85 * Math.PI); g.stroke();
+    } else if (kind === 'eye') {
+      g.lineWidth = Math.max(1.5, N / 18);
+      g.beginPath();
+      g.moveTo(N * 0.06, N / 2);
+      g.quadraticCurveTo(N / 2, N * 0.08, N * 0.94, N / 2);
+      g.quadraticCurveTo(N / 2, N * 0.92, N * 0.06, N / 2); g.stroke();
+      g.beginPath(); g.arc(N / 2, N / 2, N * 0.17, 0, 7); g.fill();
+      g.fillStyle = '#000'; g.beginPath(); g.arc(N / 2, N / 2, N * 0.07, 0, 7); g.fill();
+      g.fillStyle = '#fff'; g.beginPath(); g.arc(N * 0.55, N * 0.45, N * 0.03, 0, 7); g.fill();
+    } else if (kind === 'stripes') {
+      for (let x = 0; x < N; x++) if (Math.floor(x / (N / 8)) % 2 === 0) g.fillRect(x, 0, 1, N * 0.6);
+      for (let y = Math.round(N * 0.6); y < N; y++) if (Math.floor(y / (N / 16)) % 2 === 0) g.fillRect(0, y, N, 1);
+    } else if (kind === 'upload' && uploaded) {
+      const s = Math.min(uploaded.width, uploaded.height);
+      g.drawImage(uploaded, (uploaded.width - s) / 2, (uploaded.height - s) / 2, s, s, 0, 0, N, N);
+    }
+    const d = g.getImageData(0, 0, N, N).data;
+    testImg = new Float32Array(N * N);
+    for (let i = 0; i < N * N; i++) testImg[i] = (0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2]) / 255;
+  }
+
+  // --- wires panel ---
+  const wc = $('c-wires'), wctx = wc.getContext('2d');
+  let wireSample = [];
+  function sizeWires() {
+    const dpr = devicePixelRatio || 1, r = wc.getBoundingClientRect();
+    wc.width = Math.round(r.width * dpr); wc.height = Math.round(r.width * dpr);
+    wctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  function pickWires() {
+    // a regular sub-grid of retinal cells (every k-th row and column)
+    const k = Math.max(1, Math.round(N / 15)); wireSample = [];
+    for (let y = Math.floor(k / 2); y < N; y += k) for (let x = Math.floor(k / 2); x < N; x += k) wireSample.push(y * N + x);
+  }
+  // project grid coords (gx, gy in [0,1]) onto a tilted plane at height `top`
+  function proj(gx, gy, top, W) {
+    const pw = W * 0.62, ph = W * 0.19, skew = W * 0.2;
+    const x0 = (W - pw - skew) / 2;
+    return [x0 + gx * pw + (1 - gy) * skew, top + gy * ph];
+  }
+  function drawPlane(top, W, label) {
+    const a = proj(0, 0, top, W), b = proj(1, 0, top, W), c = proj(1, 1, top, W), d = proj(0, 1, top, W);
+    wctx.beginPath(); wctx.moveTo(...a); wctx.lineTo(...b); wctx.lineTo(...c); wctx.lineTo(...d); wctx.closePath();
+    wctx.fillStyle = colors.surface; wctx.fill();
+    wctx.strokeStyle = colors.text2; wctx.lineWidth = 1; wctx.stroke();
+    wctx.fillStyle = colors.text2; wctx.font = '12px system-ui, sans-serif';
+    wctx.fillText(label, b[0] - 30, b[1] - 6);
+  }
+  function drawWires() {
+    const W = wc.getBoundingClientRect().width;
+    wctx.clearRect(0, 0, W, W);
+    const topR = W * 0.08, topC = W * 0.70;
+    // where does each retinal cell send its wire?
+    const dst = new Int32Array(N * N);
+    for (let u = 0; u < N * N; u++) dst[sim.src[u]] = u;
+    drawPlane(topC, W, 'cortex');
+    const toG = i => [(i % N + 0.5) / N, (Math.floor(i / N) + 0.5) / N];
+    wctx.lineWidth = 1;
+    for (const r of wireSample) {
+      const [rx, ry] = toG(r), [cx, cy] = toG(dst[r]);
+      const p0 = proj(rx, ry, topR, W), p1 = proj(cx, cy, topC, W);
+      const a = sim.act[r];
+      const col = posCol.subarray(r * 3, r * 3 + 3);
+      wctx.strokeStyle = `rgba(${col[0]},${col[1]},${col[2]},${0.28 + 0.72 * Math.min(1, a * 1.5)})`;
+      wctx.lineWidth = a > 0.3 ? 2 : 1;
+      wctx.beginPath(); wctx.moveTo(...p0);
+      wctx.bezierCurveTo(p0[0], p0[1] + W * 0.22, p1[0], p1[1] - W * 0.22, p1[0], p1[1]);
+      wctx.stroke();
+    }
+    drawPlane(topR, W, 'retina');
+    // activity dots on the retina plane
+    for (const r of wireSample) {
+      const [rx, ry] = toG(r), p0 = proj(rx, ry, topR, W);
+      const col = posCol.subarray(r * 3, r * 3 + 3), a = sim.act[r];
+      wctx.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`;
+      wctx.globalAlpha = 0.35 + 0.65 * Math.min(1, a * 1.5);
+      wctx.beginPath(); wctx.arc(p0[0], p0[1], a > 0.3 ? 2.6 : 1.6, 0, 7); wctx.fill();
+    }
+    wctx.globalAlpha = 1;
+  }
+
+  // --- line charts (SVG, crosshair + tooltip) ---
+  function makeChart(el, opts) {
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    const tip = document.createElement('div'); tip.className = 'tip';
+    el.append(svg, tip);
+    const m = { l: 34, r: 8, t: 8, b: 20 };
+    const chart = { svg, tip, opts, data: [] };
+    svg.addEventListener('pointermove', ev => { chart.hover = ev; chart.draw(); });
+    svg.addEventListener('pointerleave', () => { chart.hover = null; tip.style.display = 'none'; chart.draw(); });
+    chart.draw = () => {
+      const W = svg.clientWidth || 300, H = svg.clientHeight || 150;
+      const iw = W - m.l - m.r, ih = H - m.t - m.b;
+      const data = chart.data;
+      const xmax = Math.max(500, data.length ? data[data.length - 1][0] : 0);
+      const ymax = opts.ymax();
+      const sx = x => m.l + (x / xmax) * iw, sy = y => m.t + ih - (y / ymax) * ih;
+      let s = '';
+      const ticks = opts.yticks();
+      for (const t of ticks) s += `<line class="gridline" x1="${m.l}" x2="${W - m.r}" y1="${sy(t)}" y2="${sy(t)}"/>` +
+        `<g class="axis"><text x="${m.l - 6}" y="${sy(t) + 3}" text-anchor="end">${opts.fmt(t)}</text></g>`;
+      const xt = niceStep(xmax);
+      for (let x = 0; x <= xmax; x += xt) s += `<g class="axis"><text x="${sx(x)}" y="${H - 4}" text-anchor="middle">${x === 0 ? '0' : (x >= 1000 ? x / 1000 + 'k' : x)}</text></g>`;
+      if (data.length > 1) {
+        const d = data.map((p, i) => (i ? 'L' : 'M') + sx(p[0]).toFixed(1) + ',' + sy(Math.min(ymax, p[1])).toFixed(1)).join('');
+        s += `<path d="${d}" fill="none" stroke="${colors.s1}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+      }
+      if (chart.hover && data.length) {
+        const r = svg.getBoundingClientRect();
+        const hx = chart.hover.clientX - r.left;
+        const tx = ((hx - m.l) / iw) * xmax;
+        let best = data[0];
+        for (const p of data) if (Math.abs(p[0] - tx) < Math.abs(best[0] - tx)) best = p;
+        const X = sx(best[0]), Y = sy(Math.min(ymax, best[1]));
+        s += `<line x1="${X}" x2="${X}" y1="${m.t}" y2="${m.t + ih}" stroke="${colors.text2}" stroke-dasharray="3 3"/>` +
+             `<circle cx="${X}" cy="${Y}" r="4.5" fill="${colors.s1}" stroke="${colors.surface}" stroke-width="2"/>`;
+        tip.style.display = 'block';
+        tip.innerHTML = `tick ${best[0].toLocaleString()} · <b>${opts.fmtTip(best[1])}</b>`;
+        const tw = tip.offsetWidth;
+        tip.style.left = Math.min(W - tw, Math.max(0, X - tw / 2)) + 'px';
+        tip.style.top = (Y - 34) + 'px';
+      }
+      svg.innerHTML = s;
+    };
+    return chart;
+  }
+  function niceStep(max) {
+    const raw = max / 4, p = Math.pow(10, Math.floor(Math.log10(raw)));
+    for (const k of [1, 2, 5, 10]) if (k * p >= raw) return k * p;
+    return 10 * p;
+  }
+  const chErr = makeChart($('ch-err'), {
+    ymax: () => Math.ceil(N / 2 / 4) * 4,
+    yticks: () => { const t = Math.ceil(N / 2 / 4); return [0, t, 2 * t, 3 * t, 4 * t]; },
+    fmt: v => v, fmtTip: v => v.toFixed(2) + ' cells',
+  });
+  const chNbr = makeChart($('ch-nbr'), {
+    ymax: () => 1, yticks: () => [0, 0.25, 0.5, 0.75, 1],
+    fmt: v => Math.round(v * 100) + '%', fmtTip: v => (v * 100).toFixed(1) + '%',
+  });
+
+  // --- metrics ---
+  const ORIENT = ['correct', 'mirrored ↔', 'flipped ↕', 'rotated 180°', 'transposed', 'rotated 90°', 'rotated 90°', 'anti-transposed'];
+  let lastMetrics = null;
+  function measure() {
+    const pe = sim.positionError();
+    lastMetrics = { err: pe.error, sym: pe.symmetry, nbr: sim.neighbourFrac() };
+    const t = sim.ticks;
+    if (!history.length || t - history[history.length - 1].t >= 20 || t === 0) {
+      history.push({ t, ...lastMetrics });
+      if (history.length > 2000) history = history.filter((_, i) => i % 2 === 0);
+    }
+  }
+  function updateTiles() {
+    $('t-waves').textContent = sim.wavesSent.toLocaleString();
+    $('t-ticks').textContent = `tick ${sim.ticks.toLocaleString()}`;
+    const st = sim.stage();
+    $('t-stage').textContent = Math.round(st * 100) + '%';
+    $('t-stagebar').style.width = (st * 100) + '%';
+    $('t-stagetxt').textContent = !sim.params.plasticity ? 'plasticity off: wiring frozen'
+      : sim.devTicks < sim.params.warmup ? 'listening to waves: no rewiring yet'
+      : st < 1 ? `neighbourhood radius ${sim.radius.toFixed(1)} cells, shrinking` : 'closed: fine-tuning only';
+    if (lastMetrics) {
+      $('t-err').textContent = lastMetrics.err.toFixed(2);
+      $('t-nbr').textContent = Math.round(lastMetrics.nbr * 100) + '%';
+      const ordered = lastMetrics.nbr > 0.5;
+      const ok = lastMetrics.sym === 0;
+      $('t-orient').innerHTML = !ordered ? '<span class="status"><span class="dot" style="background:var(--text-secondary)"></span>no map yet</span>'
+        : `<span class="status"><span class="dot" style="background:${ok ? 'var(--good)' : 'var(--warn)'}"></span>${ok ? '✓' : '⚠'} ${ORIENT[lastMetrics.sym]}</span>`;
+    }
+    const acc = sim.swapsAccepted;
+    $('t-swaps').textContent = `${acc.toLocaleString()} wire swaps made`;
+  }
+
+  // --- render ---
+  function render(full) {
+    const a = sim.act, src = sim.src;
+    paint('c-retina', i => ramp(a[i] * 1.2));
+    paint('c-cortex', u => ramp(a[src[u]] * 1.2));
+    paint('c-map', u => { const k = src[u] * 3; return [posCol[k], posCol[k + 1], posCol[k + 2]]; });
+    paint('c-imgout', u => { const v = testImg[src[u]] * 255; return [v, v, v]; });
+    if (full) {
+      paint('c-key', i => [posCol[i * 3], posCol[i * 3 + 1], posCol[i * 3 + 2]]);
+      paint('c-img', i => { const v = testImg[i] * 255; return [v, v, v]; });
+    }
+    drawWires();
+    updateTiles();
+    chErr.data = history.map(h => [h.t, h.err]);
+    chNbr.data = history.map(h => [h.t, h.nbr]);
+    chErr.draw(); chNbr.draw();
+  }
+
+  // --- lifecycle ---
+  function init() {
+    N = +$('size').value;
+    const keep = sim ? { ...sim.params } : null;
+    sim = new WiringSim.Sim({ N, seed: (Math.random() * 1e9) | 0 });
+    if (keep) for (const k of ['mode', 'gradientCue', 'plasticity']) sim.params[k] = keep[k];
+    history = [];
+    buildPosCol();
+    ['c-retina', 'c-cortex', 'c-map', 'c-key', 'c-img', 'c-imgout'].forEach(setupPx);
+    makeImage($('image').value);
+    sizeWires(); pickWires();
+    measure(); render(true);
+  }
+
+  let lastMeasure = 0;
+  function frame() {
+    if (playing) {
+      const target = +$('speed').value, t0 = performance.now();
+      for (let k = 0; k < target; k++) {
+        sim.tick();
+        if (performance.now() - t0 > 22) break;
+      }
+      if (sim.ticks - lastMeasure >= 10) { measure(); lastMeasure = sim.ticks; }
+      render(false);
+    }
+    requestAnimationFrame(frame);
+  }
+
+  $('play').onclick = () => {
+    playing = !playing;
+    $('play').textContent = playing ? '❚❚ Pause' : '▶ Play';
+  };
+  $('step').onclick = () => { sim.tick(); measure(); render(false); };
+  $('reset').onclick = () => init();
+  $('size').onchange = () => init();
+  $('mode').onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    sim.params.mode = b.dataset.mode;
+    for (const x of $('mode').querySelectorAll('button')) x.setAttribute('aria-pressed', x === b);
+  };
+  $('cue').onchange = e => { sim.params.gradientCue = e.target.checked ? 0.3 : 0; };
+  $('plastic').onchange = e => { sim.params.plasticity = e.target.checked; updateTiles(); };
+  $('image').onchange = e => {
+    if (e.target.value === 'upload') { $('file').click(); return; }
+    makeImage(e.target.value); render(true);
+  };
+  $('file').onchange = e => {
+    const f = e.target.files[0]; if (!f) return;
+    const img = new Image();
+    img.onload = () => { uploaded = img; makeImage('upload'); render(true); };
+    img.src = URL.createObjectURL(f);
+  };
+  addEventListener('resize', () => { sizeWires(); render(true); });
+
+  init();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
