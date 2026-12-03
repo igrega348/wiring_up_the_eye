@@ -2,6 +2,8 @@
 
 An interactive toy model of how **spontaneous retinal waves** can wire up a topographic map in the visual cortex before the eye ever sees light.
 
+![Dashboard after development](docs/screenshot.png)
+
 Open `index.html` in a browser (no build step, no dependencies) and press **Play**.
 
 ## The model
